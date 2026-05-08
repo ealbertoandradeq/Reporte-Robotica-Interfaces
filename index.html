@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32-CAM | Control de Carro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --cyan: #00d4ff;
+      --green: #00ff00;
+      --yellow: #ffcc00;
+      --red: #ff0000;
+      --orange: #ff6b35;
+      --bg: #1a1a2e;
+      --bg2: #0d0d1f;
+      --card-bg: rgba(0,212,255,0.03);
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      background-image:
+        radial-gradient(ellipse at 20% 10%, rgba(0,212,255,0.06) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 90%, rgba(0,80,120,0.1) 0%, transparent 50%);
+      font-family: 'Rajdhani', sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 20px 10px 40px;
+      color: white;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      text-align: center;
+      padding: 10px 0 4px;
+    }
+    .header-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.1rem;
+      color: var(--cyan);
+      letter-spacing: 4px;
+      text-transform: uppercase;
+    }
+    .ip-display {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.6rem;
+      color: var(--cyan);
+      letter-spacing: 3px;
+      margin-top: 4px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .ip-display:hover { opacity: 0.75; }
+
+    /* ── BTN CONECTAR ── */
+    .btn-conectar {
+      display: block;
+      margin: 0 auto;
+      background: transparent;
+      border: 2px solid var(--cyan);
+      color: var(--cyan);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.1rem;
+      font-weight: bold;
+      letter-spacing: 4px;
+      padding: 10px 36px;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+    .btn-conectar:hover { background: rgba(0,212,255,0.1); box-shadow: 0 0 15px rgba(0,212,255,0.3); }
+    .btn-conectar.connected { border-color: var(--red); color: var(--red); }
+    .btn-conectar.connected:hover { background: rgba(255,0,0,0.08); box-shadow: 0 0 15px rgba(255,0,0,0.3); }
+
+    /* ── STATUS ── */
+    .connection-status {
+      text-align: center;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--orange);
+      letter-spacing: 1px;
+    }
+
+    /* ── CARD BASE ── */
+    .card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--cyan);
+      border-radius: 12px;
+      padding: 20px 16px;
+    }
+    .card-title {
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    /* ── CÁMARA ── */
+    .camera-container {
+      position: relative;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      aspect-ratio: 4/3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .camera-container img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .camera-container img.loaded { display: block; }
+    .cam-placeholder {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.85rem;
+      color: rgba(255,255,255,0.35);
+      letter-spacing: 2px;
+      text-align: center;
+      padding: 20px;
+    }
+    .cam-overlay {
+      position: absolute;
+      top: 8px; left: 8px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--green);
+      letter-spacing: 1px;
+      background: rgba(0,0,0,0.6);
+      padding: 2px 6px;
+      border-radius: 3px;
+      display: none;
+    }
+    .cam-overlay.visible { display: block; }
+
+    /* ── DISTANCIA ── */
+    .dist-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 8px;
+      margin: 4px 0 6px;
+    }
+    .distance-value {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 4.5rem;
+      font-weight: 700;
+      line-height: 1;
+      transition: all 0.3s ease;
+    }
+    .distance-unit {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .distance-value.rojo     { color: var(--red);    text-shadow: 0 0 30px rgba(255,0,0,0.8);    animation: pulse-red 0.5s ease-in-out infinite; }
+    .distance-value.amarillo { color: var(--yellow);  text-shadow: 0 0 25px rgba(255,204,0,0.6);  animation: pulse-yellow 1s ease-in-out infinite; }
+    .distance-value.verde    { color: var(--green);   text-shadow: 0 0 25px rgba(0,255,0,0.5); }
+    .distance-value.default  { color: rgba(255,255,255,0.5); }
+
+    .mensaje-alerta {
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 5px;
+      border-radius: 4px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    .mensaje-alerta.rojo     { color: var(--red); }
+    .mensaje-alerta.amarillo { color: var(--yellow); }
+    .mensaje-alerta.verde    { color: var(--green); }
+
+    .progress-bar {
+      height: 4px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s ease;
+      border-radius: 2px;
+    }
+    .progress-fill.rojo     { background: var(--red); }
+    .progress-fill.amarillo { background: var(--yellow); }
+    .progress-fill.verde    { background: var(--green); }
+
+    .markers {
+      display: flex;
+      justify-content: center;
+      gap: 36px;
+      margin-top: 10px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.78rem;
+      color: rgba(255,255,255,0.45);
+      letter-spacing: 2px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.65);
+      letter-spacing: 1px;
+    }
+
+    /* ── FRECUENCIA ── */
+    .frequency {
+      text-align: center;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      color: var(--cyan);
+      margin-top: 8px;
+      letter-spacing: 2px;
+    }
+
+    /* ── OBSTACLE ALERT ── */
+    .obstacle-alert {
+      display: none;
+      text-align: center;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--red);
+      background: rgba(255,0,0,0.1);
+      border: 1px solid var(--red);
+      border-radius: 6px;
+      padding: 8px;
+      animation: pulse-red 0.5s step-start infinite;
+    }
+    .obstacle-alert.visible { display: block; }
+
+    /* ── MODO AUTO ── */
+    .btn-auto {
+      display: block;
+      margin: 0 auto;
+      background: transparent;
+      border: 2px solid #3aad6a;
+      color: #3aad6a;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      letter-spacing: 3px;
+      padding: 10px 28px;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+    .btn-auto:hover { background: rgba(58,173,106,0.1); }
+    .btn-auto.active {
+      background: #3aad6a;
+      color: #0a0f1f;
+      font-weight: 700;
+    }
+
+    /* ── CONTROLES ── */
+    .d-grid {
+      display: inline-grid;
+      grid-template-columns: repeat(3, 72px);
+      grid-template-rows: repeat(3, 72px);
+      gap: 8px;
+      margin: 8px auto 0;
+      display: flex;
+      justify-content: center;
+    }
+    .d-grid-inner {
+      display: inline-grid;
+      grid-template-columns: repeat(3, 72px);
+      grid-template-rows: repeat(3, 72px);
+      gap: 8px;
+    }
+    .btn-dir {
+      background: rgba(30,42,74,0.8);
+      border: 2px solid #3a5aad;
+      color: white;
+      font-size: 28px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 72px; height: 72px;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .btn-dir:active, .btn-dir.pressed {
+      background: #3a5aad;
+      transform: scale(0.93);
+    }
+    .btn-dir.stop {
+      background: rgba(74,30,30,0.8);
+      border-color: #ad3a3a;
+    }
+    .btn-dir.stop:active, .btn-dir.stop.pressed {
+      background: #ad3a3a;
+    }
+    .d-empty { width: 72px; height: 72px; }
+
+    /* ── SPEED SLIDERS ── */
+    .speed-row {
+      margin-top: 10px;
+    }
+    .speed-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.82rem;
+      color: rgba(255,255,255,0.7);
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .speed-val {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      color: var(--cyan);
+    }
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      outline: none;
+      margin-bottom: 14px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px; height: 18px;
+      background: var(--cyan);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0,212,255,0.6);
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 18px; height: 18px;
+      background: var(--cyan);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0,212,255,0.6);
+      border: none;
+    }
+
+    /* ── ANIMATIONS ── */
+    @keyframes pulse-red {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.55; }
+    }
+    @keyframes pulse-yellow {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.75; }
+    }
+
+    /* ── MODAL IP ── */
+    .modal-backdrop {
+      display: none;
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.82);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #1a1a2e;
+      border: 2px solid var(--cyan);
+      border-radius: 10px;
+      padding: 30px 24px;
+      text-align: center;
+      max-width: 360px;
+      width: 90%;
+    }
+    .modal-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      color: var(--cyan);
+      margin-bottom: 16px;
+      letter-spacing: 2px;
+    }
+    .modal-input {
+      width: 100%;
+      padding: 10px;
+      background: rgba(0,0,0,0.5);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      text-align: center;
+      outline: none;
+      border-radius: 4px;
+      margin-bottom: 16px;
+    }
+    .modal-btns { display: flex; gap: 10px; justify-content: center; }
+    .modal-btn {
+      background: transparent;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.9rem;
+      cursor: pointer;
+      padding: 8px 24px;
+      border-radius: 4px;
+      letter-spacing: 2px;
+    }
+    .modal-btn.ok     { border: 2px solid var(--cyan);   color: var(--cyan); }
+    .modal-btn.cancel { border: 2px solid var(--orange);  color: var(--orange); }
+    .modal-btn.ok:hover     { background: rgba(0,212,255,0.1); }
+    .modal-btn.cancel:hover { background: rgba(255,107,53,0.1); }
+
+    /* ── DIVIDER ── */
+    .divider {
+      border: none;
+      border-top: 1px solid rgba(0,212,255,0.15);
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- HEADER -->
+    <div class="header">
+      <div class="header-title">ESP32-CAM · CARRO ULTRASÓNICO</div>
+      <div class="ip-display" id="ipDisplay" onclick="abrirModal()">172.22.6.106</div>
+    </div>
+
+    <button class="btn-conectar" id="btnConectar" onclick="toggleConexion()">CONECTAR</button>
+    <div class="connection-status" id="connStatus">Ingresa la IP del ESP32 y presiona CONECTAR</div>
+
+    <!-- ── CÁMARA ── -->
+    <div class="card">
+      <div class="card-title">📷 Cámara en vivo</div>
+      <div class="camera-container">
+        <img id="camImg" alt="Stream">
+        <div class="cam-placeholder" id="camPlaceholder">SIN SEÑAL<br><br>Conecta para ver el stream</div>
+        <div class="cam-overlay" id="camOverlay">● LIVE</div>
+      </div>
+    </div>
+
+    <!-- ── DISTANCIA ── -->
+    <div class="card">
+      <div class="card-title">Medición de distancia</div>
+
+      <div class="dist-row">
+        <span class="distance-value default" id="distancia">---</span>
+        <span class="distance-unit">cm</span>
+      </div>
+
+      <div class="mensaje-alerta" id="mensaje">--</div>
+      <div class="obstacle-alert" id="obstacleAlert">⚠ OBJETO DETECTADO — MODO AUTO ACTIVO</div>
+
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <div class="markers">
+        <span>0CM</span>
+        <span>20CM</span>
+        <span>50CM</span>
+        <span>100CM</span>
+      </div>
+
+      <div class="frequency" id="frecuencia">-- Hz</div>
+
+      <div class="stats">
+        <span>PROMEDIO: <span id="promedio">---</span> cm</span>
+        <span>MUESTRAS: <span id="muestras">0</span></span>
+      </div>
+    </div>
+
+    <!-- ── MODO AUTOMÁTICO ── -->
+    <div class="card">
+      <div class="card-title">Modo automático</div>
+      <button class="btn-auto" id="btnAuto" onclick="toggleAuto()">▶▶ ACTIVAR AUTO</button>
+    </div>
+
+    <!-- ── CONTROL DIRECCIONAL ── -->
+    <div class="card">
+      <div class="card-title">Control de movimiento</div>
+      <div class="d-grid">
+        <div class="d-grid-inner">
+          <!-- Fila 1 -->
+          <div class="d-empty"></div>
+          <div class="btn-dir" id="btnF"
+               ontouchstart="pressBtnDir('f','btnF')" ontouchend="pressBtnDir('s',null)"
+               onmousedown="pressBtnDir('f','btnF')"  onmouseup="pressBtnDir('s',null)">▲</div>
+          <div class="d-empty"></div>
+          <!-- Fila 2 -->
+          <div class="btn-dir" id="btnL"
+               ontouchstart="pressBtnDir('l','btnL')" ontouchend="pressBtnDir('s',null)"
+               onmousedown="pressBtnDir('l','btnL')"  onmouseup="pressBtnDir('s',null)">◀</div>
+          <div class="btn-dir stop" id="btnS"
+               ontouchstart="pressBtnDir('s','btnS')" onmousedown="pressBtnDir('s','btnS')">■</div>
+          <div class="btn-dir" id="btnR"
+               ontouchstart="pressBtnDir('r','btnR')" ontouchend="pressBtnDir('s',null)"
+               onmousedown="pressBtnDir('r','btnR')"  onmouseup="pressBtnDir('s',null)">▶</div>
+          <!-- Fila 3 -->
+          <div class="d-empty"></div>
+          <div class="btn-dir" id="btnB"
+               ontouchstart="pressBtnDir('b','btnB')" ontouchend="pressBtnDir('s',null)"
+               onmousedown="pressBtnDir('b','btnB')"  onmouseup="pressBtnDir('s',null)">▼</div>
+          <div class="d-empty"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── VELOCIDAD ── -->
+    <div class="card">
+      <div class="card-title">Velocidad</div>
+      <div class="speed-row">
+        <div class="speed-label">
+          <span>MOTOR IZQ (A)</span>
+          <span class="speed-val" id="va">150</span>
+        </div>
+        <input type="range" min="0" max="255" value="150"
+               oninput="document.getElementById('va').textContent=this.value"
+               onchange="sendSpeed('sa', this.value)">
+        <div class="speed-label">
+          <span>MOTOR DER (B)</span>
+          <span class="speed-val" id="vb">150</span>
+        </div>
+        <input type="range" min="0" max="255" value="150"
+               oninput="document.getElementById('vb').textContent=this.value"
+               onchange="sendSpeed('sb', this.value)">
+      </div>
+    </div>
+
+  </div><!-- /container -->
+
+  <!-- MODAL IP -->
+  <div class="modal-backdrop" id="ipModal">
+    <div class="modal-box">
+      <div class="modal-title">IP DEL ESP32</div>
+      <input type="text" class="modal-input" id="espIp" value="172.22.6.106" placeholder="192.168.x.x">
+      <div class="modal-btns">
+        <button class="modal-btn ok"     onclick="confirmarIp()">OK</button>
+        <button class="modal-btn cancel" onclick="cerrarModal()">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ──────────────────────────────────────────
+    // ESTADO
+    // ──────────────────────────────────────────
+    const MAX_DIST = 100;
+    let reconnectTimer = null;
+    let promedioAcum   = 0;
+    let muestrasCount  = 0;
+    let ipActual       = '172.22.6.106';
+    let conectado      = false;
+    let isAuto         = false;
+    let lastDistNum    = -1;
+
+    // Frecuencia
+    let freqCount   = 0;
+    let freqLast    = Date.now();
+
+    // Timers de polling
+    let pollDistTimer = null;
+
+    // ──────────────────────────────────────────
+    // MODAL
+    // ──────────────────────────────────────────
+    function abrirModal() {
+      document.getElementById('ipModal').classList.add('open');
+      document.getElementById('espIp').value = ipActual;
+    }
+    function cerrarModal() {
+      document.getElementById('ipModal').classList.remove('open');
+    }
+    function confirmarIp() {
+      const ip = document.getElementById('espIp').value.trim();
+      if (ip) {
+        ipActual = ip;
+        document.getElementById('ipDisplay').textContent = ip;
+      }
+      cerrarModal();
+      conectar();
+    }
+
+    // ──────────────────────────────────────────
+    // CONEXIÓN
+    // ──────────────────────────────────────────
+    function toggleConexion() {
+      if (conectado) {
+        desconectar();
+      } else {
+        abrirModal();
+      }
+    }
+
+    function desconectar() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pollDistTimer)  { clearInterval(pollDistTimer); pollDistTimer = null; }
+      conectado = false;
+      setConStatus('Desconectado', '#ff6b35');
+      document.getElementById('btnConectar').textContent = 'CONECTAR';
+      document.getElementById('btnConectar').classList.remove('connected');
+      resetUI();
+    }
+
+    async function conectar() {
+      if (!ipActual) { setConStatus('Ingresa una IP válida', '#ff0000'); return; }
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+
+      setConStatus(`Verificando conexión con ${ipActual}...`, '#ffcc00');
+
+      try {
+        const r = await fetch(`http://${ipActual}/dist`, { signal: AbortSignal.timeout(3000) });
+        if (!r.ok) throw new Error('no ok');
+
+        conectado = true;
+        setConStatus(`online ✓  (http://${ipActual})`, '#00ff00');
+        document.getElementById('btnConectar').textContent = 'DESCONECTAR';
+        document.getElementById('btnConectar').classList.add('connected');
+        promedioAcum = 0;
+        muestrasCount = 0;
+
+        iniciarCamara();
+        iniciarPollingHTTP();
+        iniciarPollingDist();
+
+      } catch(e) {
+        setConStatus(`No se pudo conectar a ${ipActual} — reintentando en 3 s...`, '#ff6b35');
+        conectado = false;
+        document.getElementById('btnConectar').textContent = 'CONECTAR';
+        document.getElementById('btnConectar').classList.remove('connected');
+        reconnectTimer = setTimeout(conectar, 3000);
+      }
+    }
+
+    // ──────────────────────────────────────────
+    // CÁMARA (HTTP stream)
+    // ──────────────────────────────────────────
+    function iniciarCamara() {
+      const img = document.getElementById('camImg');
+      const placeholder = document.getElementById('camPlaceholder');
+      const overlay = document.getElementById('camOverlay');
+      img.src = `http://${ipActual}:81/stream`;
+      img.onload = () => {
+        img.classList.add('loaded');
+        placeholder.style.display = 'none';
+        overlay.classList.add('visible');
+      };
+      img.onerror = () => {
+        img.classList.remove('loaded');
+        placeholder.style.display = 'block';
+        overlay.classList.remove('visible');
+      };
+    }
+
+    // ──────────────────────────────────────────
+    // HTTP POLLING DISTANCIA (reemplaza WebSocket)
+    // ──────────────────────────────────────────
+    function iniciarPollingDist() {
+      if (pollDistTimer) clearInterval(pollDistTimer);
+      pollDistTimer = setInterval(async () => {
+        if (!conectado) return;
+        try {
+          const r = await fetch(`http://${ipActual}/dist`, { signal: AbortSignal.timeout(2000) });
+          const t = await r.text();
+          applyDistancia(t);
+        } catch(e) {
+          // Si falla varias veces, marcar desconectado
+          setConStatus(`Sin respuesta del ESP32 — reintentando...`, '#ff6b35');
+          conectado = false;
+          document.getElementById('btnConectar').textContent = 'CONECTAR';
+          document.getElementById('btnConectar').classList.remove('connected');
+          if (pollDistTimer) { clearInterval(pollDistTimer); pollDistTimer = null; }
+          reconnectTimer = setTimeout(conectar, 3000);
+        }
+      }, 300);
+    }
+
+    // ──────────────────────────────────────────
+    // HTTP POLLING (control + auto mode)
+    // ──────────────────────────────────────────
+    let pollTimer = null;
+    function iniciarPollingHTTP() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        if (!conectado) return;
+        try {
+          const r = await fetch(`http://${ipActual}/automode`);
+          const t = await r.text();
+          const serverAuto = parseInt(t) === 1;
+          if (serverAuto !== isAuto) {
+            isAuto = serverAuto;
+            updateAutoUI();
+          }
+        } catch(e) {}
+      }, 2000);
+    }
+
+    // ──────────────────────────────────────────
+    // DISTANCIA
+    // ──────────────────────────────────────────
+    function getColorClass(d) {
+      if (d <= 5)  return 'rojo';
+      if (d <= 20) return 'amarillo';
+      return 'verde';
+    }
+    function getMensaje(d) {
+      if (d <= 5)  return '¡PELIGRO! MUY CERCA';
+      if (d <= 20) return '¡CUIDADO! CERCA';
+      return '✓ DISTANCIA SEGURA';
+    }
+
+    function applyDistancia(raw) {
+      const distEl    = document.getElementById('distancia');
+      const msgEl     = document.getElementById('mensaje');
+      const fillEl    = document.getElementById('progressFill');
+      const obsEl     = document.getElementById('obstacleAlert');
+      const num = parseFloat(raw);
+
+      if (!isNaN(num) && num > 0) {
+        lastDistNum = num;
+        distEl.textContent = parseFloat(num.toFixed(1));
+        const cc = getColorClass(num);
+        distEl.className    = 'distance-value ' + cc;
+        msgEl.className     = 'mensaje-alerta ' + cc;
+        msgEl.textContent   = getMensaje(num);
+        fillEl.className    = 'progress-fill ' + cc;
+        const pct = num <= MAX_DIST ? ((MAX_DIST - num) / MAX_DIST) * 100 : 0;
+        fillEl.style.width  = pct + '%';
+
+        muestrasCount++;
+        promedioAcum = ((promedioAcum * (muestrasCount - 1)) + num) / muestrasCount;
+        document.getElementById('promedio').textContent = promedioAcum.toFixed(1);
+        document.getElementById('muestras').textContent = muestrasCount;
+
+        // Frecuencia
+        freqCount++;
+        const now = Date.now();
+        if (now - freqLast >= 1000) {
+          const hz = (freqCount / ((now - freqLast) / 1000)).toFixed(1);
+          document.getElementById('frecuencia').textContent = hz + ' Hz';
+          freqCount = 0;
+          freqLast = now;
+        }
+
+        // Obstáculo en modo auto
+        if (isAuto && num > 0 && num < 20) {
+          obsEl.classList.add('visible');
+        } else {
+          obsEl.classList.remove('visible');
+        }
+
+      } else {
+        lastDistNum = -1;
+        distEl.textContent  = '---';
+        distEl.className    = 'distance-value default';
+        msgEl.textContent   = 'SIN LECTURA';
+        msgEl.className     = 'mensaje-alerta';
+        fillEl.style.width  = '0%';
+        obsEl.classList.remove('visible');
+      }
+    }
+
+    // ──────────────────────────────────────────
+    // MODO AUTOMÁTICO
+    // ──────────────────────────────────────────
+    function toggleAuto() {
+      isAuto = !isAuto;
+      sendCmd(`http://${ipActual}/control?auto=${isAuto ? 1 : 0}`);
+      updateAutoUI();
+    }
+
+    function updateAutoUI() {
+      const btn = document.getElementById('btnAuto');
+      if (isAuto) {
+        btn.textContent = '⏹ DESACTIVAR AUTO';
+        btn.classList.add('active');
+      } else {
+        btn.textContent = '▶▶ ACTIVAR AUTO';
+        btn.classList.remove('active');
+        document.getElementById('obstacleAlert').classList.remove('visible');
+      }
+    }
+
+    // ──────────────────────────────────────────
+    // CONTROL DIRECCIONAL
+    // ──────────────────────────────────────────
+    let lastBtnId = null;
+    function pressBtnDir(dir, btnId) {
+      if (isAuto) return;
+      // Quitar pressed anterior
+      if (lastBtnId && lastBtnId !== btnId) {
+        const prev = document.getElementById(lastBtnId);
+        if (prev) prev.classList.remove('pressed');
+      }
+      if (btnId) {
+        const el = document.getElementById(btnId);
+        if (el) el.classList.add('pressed');
+        lastBtnId = btnId;
+      } else {
+        if (lastBtnId) {
+          const prev = document.getElementById(lastBtnId);
+          if (prev) prev.classList.remove('pressed');
+          lastBtnId = null;
+        }
+      }
+      sendCmd(`http://${ipActual}/control?dir=${dir}`);
+    }
+
+    function sendSpeed(key, v) {
+      sendCmd(`http://${ipActual}/control?${key}=${v}`);
+    }
+
+    function sendCmd(url) {
+      if (!conectado) return;
+      fetch(url).catch(() => {});
+    }
+
+    // ──────────────────────────────────────────
+    // HELPERS
+    // ──────────────────────────────────────────
+    function setConStatus(msg, color) {
+      const el = document.getElementById('connStatus');
+      el.textContent = msg;
+      el.style.color = color || '#ff6b35';
+    }
+
+    function resetUI() {
+      // Distancia
+      document.getElementById('distancia').textContent = '---';
+      document.getElementById('distancia').className = 'distance-value default';
+      document.getElementById('mensaje').textContent = '--';
+      document.getElementById('mensaje').className = 'mensaje-alerta';
+      document.getElementById('progressFill').style.width = '0%';
+      document.getElementById('progressFill').className = 'progress-fill';
+      document.getElementById('promedio').textContent = '---';
+      document.getElementById('muestras').textContent = '0';
+      document.getElementById('frecuencia').textContent = '-- Hz';
+      document.getElementById('obstacleAlert').classList.remove('visible');
+      promedioAcum = 0; muestrasCount = 0; freqCount = 0; freqLast = Date.now();
+      // Cámara
+      const img = document.getElementById('camImg');
+      img.src = '';
+      img.classList.remove('loaded');
+      document.getElementById('camPlaceholder').style.display = 'block';
+      document.getElementById('camOverlay').classList.remove('visible');
+      // Auto
+      isAuto = false;
+      updateAutoUI();
+      // Poll
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (pollDistTimer) { clearInterval(pollDistTimer); pollDistTimer = null; }
+    }
+
+    // Evitar menú contextual en móvil
+    document.addEventListener('contextmenu', e => e.preventDefault());
+  </script>
+</body>
+</html>
